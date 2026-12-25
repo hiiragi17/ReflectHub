@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { getSummary } from '@/services/analyticsService';
 import type { Reflection } from '@/types/reflection';
+import type { Framework } from '@/types/framework';
 
 export async function GET() {
   try {
@@ -15,10 +16,11 @@ export async function GET() {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const reflectionsResult = await supabase
-      .from('retrospectives')
-      .select('*')
-      .eq('user_id', user.id);
+    // 非公開にしたフレームワークの振り返りも拾えるよう、is_active では絞らない
+    const [reflectionsResult, frameworksResult] = await Promise.all([
+      supabase.from('retrospectives').select('*').eq('user_id', user.id),
+      supabase.from('frameworks').select('*'),
+    ]);
 
     if (reflectionsResult.error) {
       return NextResponse.json(
@@ -27,7 +29,17 @@ export async function GET() {
       );
     }
 
-    const summary = getSummary((reflectionsResult.data as Reflection[]) || []);
+    // フレームワークが取れなくても、前回の「次にやること」が出ないだけで統計は返す
+    const frameworks: Framework[] = (frameworksResult.data || []).map((f) => ({
+      ...f,
+      schema: f.schema?.fields || [],
+    }));
+
+    const summary = getSummary(
+      (reflectionsResult.data as Reflection[]) || [],
+      undefined,
+      frameworks,
+    );
 
     return NextResponse.json({ summary });
   } catch {

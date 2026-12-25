@@ -54,7 +54,16 @@ export interface TrendPoint {
   characters: number;
 }
 
+/** 直近に書いた「次にやること」(YWT) / 「Try」(KPT など) */
+export interface NextAction {
+  reflectionDate: string;
+  frameworkName: string;
+  label: string;
+  text: string;
+}
+
 export interface AnalyticsSummary {
+  previousAction: NextAction | null;
   basicStats: BasicStats;
   streak: StreakStats;
   weeklyStreak: WeeklyStreakStats;
