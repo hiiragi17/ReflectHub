@@ -50,9 +50,11 @@ CREATE INDEX IF NOT EXISTS ai_summaries_pending_expiry_idx
 ALTER TABLE ai_summaries ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Users can view own ai summaries" ON ai_summaries;
+-- 処理中の予約は本人にも見せない。予約 ID が読めると、OpenAI の応答待ちの間に
+-- release_ai_summary_slot で解放して、回数制限をすり抜けられる。
 CREATE POLICY "Users can view own ai summaries"
   ON ai_summaries FOR SELECT
-  USING (auth.uid() = user_id);
+  USING (auth.uid() = user_id AND is_complete);
 
 CREATE OR REPLACE FUNCTION update_ai_summaries_updated_at()
 RETURNS TRIGGER AS $$
