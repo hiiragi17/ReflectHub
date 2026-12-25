@@ -10,6 +10,7 @@ import {
   getSummary,
   getTrends,
   getDistribution,
+  findPreviousAction,
 } from './analyticsService';
 import type { Reflection } from '@/types/reflection';
 import type { Framework } from '@/types/framework';
@@ -440,5 +441,35 @@ describe('基準日は日本時間の今日', () => {
     expect(basicStats.thisMonth).toBe(1);
     expect(trends.monthly.at(-1)).toMatchObject({ period: '2027-02', count: 1 });
     expect(trends.weekly.at(-1)?.count).toBe(1);
+  });
+});
+
+describe('findPreviousAction', () => {
+  const field = (id: string, label: string) => ({ id, label, placeholder: '' });
+  const frameworks: Framework[] = [
+    { ...FRAMEWORKS[0], schema: [field('t', '次にやること')] },
+    { ...FRAMEWORKS[1], schema: [field('try', 'Try')] },
+  ];
+
+  it('次の行動が書かれた、いちばん新しい振り返りを返す', () => {
+    const result = findPreviousAction(
+      [
+        buildReflection({ framework_id: 'ywt', reflection_date: '2026-04-04', content: { t: '古い' } }),
+        buildReflection({ framework_id: 'kpt', reflection_date: '2026-04-11', content: { try: '朝活' } }),
+        buildReflection({ framework_id: 'ywt', reflection_date: '2026-04-18', content: { t: '  ' } }),
+      ],
+      frameworks,
+    );
+
+    expect(result).toEqual({
+      reflectionDate: '2026-04-11',
+      frameworkName: 'kpt',
+      label: 'Try',
+      text: '朝活',
+    });
+  });
+
+  it('該当する欄がなければ null', () => {
+    expect(findPreviousAction([buildReflection({})], FRAMEWORKS)).toBeNull();
   });
 });

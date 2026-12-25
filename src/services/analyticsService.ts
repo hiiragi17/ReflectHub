@@ -12,6 +12,7 @@ import type {
   PeriodComparison,
   FrameworkDistribution,
   TrendPoint,
+  NextAction,
 } from '@/types/analytics';
 import { getTodayInJst } from '@/utils/reflectionDate';
 
@@ -421,9 +422,39 @@ export const calculateTrends = (
   };
 };
 
+// フレームワークごとに項目の id が違うので、項目名で「次の行動」の欄を見分ける
+const NEXT_ACTION_LABEL = /^\s*try\s*$|次にやる/i;
+
+export const findPreviousAction = (
+  reflections: Reflection[],
+  frameworks: Framework[],
+): NextAction | null => {
+  const newestFirst = [...reflections].sort(
+    (a, b) =>
+      b.reflection_date.localeCompare(a.reflection_date) ||
+      b.created_at.localeCompare(a.created_at),
+  );
+
+  for (const reflection of newestFirst) {
+    const framework = frameworks.find((f) => f.id === reflection.framework_id);
+    const field = framework?.schema.find((f) => NEXT_ACTION_LABEL.test(f.label));
+    const text = field ? reflection.content?.[field.id]?.trim() : undefined;
+    if (framework && field && text) {
+      return {
+        reflectionDate: reflection.reflection_date,
+        frameworkName: framework.name,
+        label: field.label,
+        text,
+      };
+    }
+  }
+  return null;
+};
+
 export const getSummary = (
   reflections: Reflection[],
   now: Date = todayForReflections(),
+  frameworks: Framework[] = [],
 ): AnalyticsSummary => {
   const basicStats = calculateBasicStats(reflections, now);
   const streak = calculateStreak(reflections, now);
@@ -437,6 +468,7 @@ export const getSummary = (
   const weekComparison = calculateWeekComparison(basicStats);
 
   return {
+    previousAction: findPreviousAction(reflections, frameworks),
     basicStats,
     streak,
     weeklyStreak,
