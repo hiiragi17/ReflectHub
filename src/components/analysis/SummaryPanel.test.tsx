@@ -128,6 +128,6 @@ describe('SummaryPanel', () => {
 
     const post = fetchSpy.mock.calls.find(([, init]) => init?.method === 'POST');
     expect(post?.[0]).toBe('/api/ai/summary');
-    expect(JSON.stringify([...new Headers(post?.[1]?.headers)])).toContain('csrf-token');
+    expect(new Headers(post?.[1]?.headers).get('X-CSRF-Token')).toBe('csrf-token');
   });
 });

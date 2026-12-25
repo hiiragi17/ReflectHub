@@ -114,15 +114,11 @@ BEGIN
   IF p_period_start IS NULL OR p_period_end IS NULL OR p_period_start > p_period_end THEN
     RAISE EXCEPTION 'invalid period range' USING ERRCODE = '22023';
   END IF;
-  IF p_max_per_window IS NULL OR p_max_per_window <= 0 THEN
-    RAISE EXCEPTION 'invalid max_per_window' USING ERRCODE = '22023';
-  END IF;
-  IF p_window_hours IS NULL OR p_window_hours <= 0 THEN
-    RAISE EXCEPTION 'invalid window_hours' USING ERRCODE = '22023';
-  END IF;
-  IF p_lease_seconds IS NULL OR p_lease_seconds <= 0 THEN
-    RAISE EXCEPTION 'invalid lease_seconds' USING ERRCODE = '22023';
-  END IF;
+  -- RPC はクライアントからも直接呼べるので、回数・期間・リースは引数を使わずここで固定する。
+  -- 回数を変えるときは、aiSummaryService.ts の DAILY_RATE_LIMIT もそろえる。
+  p_max_per_window := 2;
+  p_window_hours := 24;
+  p_lease_seconds := 300;
 
   v_window_interval := (p_window_hours || ' hours')::INTERVAL;
   v_window_start := now() - v_window_interval;
