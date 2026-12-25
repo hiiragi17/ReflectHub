@@ -154,7 +154,8 @@ BEGIN
     count(*)::INTEGER,
     min(
       CASE
-        WHEN is_complete THEN created_at + v_window_interval
+        -- expires_at が NULL = 完了、または応答後の失敗。どちらも 24h 数える
+        WHEN expires_at IS NULL THEN created_at + v_window_interval
         ELSE expires_at
       END
     )
@@ -162,7 +163,7 @@ BEGIN
   FROM public.ai_summaries
   WHERE user_id = v_user_id
     AND created_at >= v_window_start
-    AND (is_complete = true OR (expires_at IS NOT NULL AND expires_at > now()));
+    AND (expires_at IS NULL OR expires_at > now());
 
   IF v_used >= p_max_per_window THEN
     reservation_id := NULL;
@@ -215,6 +216,7 @@ BEGIN
     WHERE id = p_reservation_id
       AND user_id = v_user_id
       AND is_complete = false
+      AND expires_at IS NOT NULL
     RETURNING id
   )
   SELECT count(*)::INTEGER INTO v_deleted FROM deleted;
@@ -225,6 +227,40 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
 REVOKE ALL ON FUNCTION release_ai_summary_slot(UUID) FROM public;
 GRANT EXECUTE ON FUNCTION release_ai_summary_slot(UUID) TO authenticated;
+
+
+-- =====================================================================
+-- 失敗確定 RPC（SECURITY DEFINER）
+-- =====================================================================
+-- OpenAI が応答した後に失敗した予約を、料金が発生した 1 回として残す。
+-- 状態は is_complete = false かつ expires_at IS NULL。画面には出ない。
+
+CREATE OR REPLACE FUNCTION fail_ai_summary_slot(
+  p_reservation_id UUID
+)
+RETURNS BOOLEAN AS $$
+DECLARE
+  v_user_id UUID;
+  v_updated INTEGER;
+BEGIN
+  v_user_id := auth.uid();
+  IF v_user_id IS NULL THEN
+    RAISE EXCEPTION 'unauthorized' USING ERRCODE = '28000';
+  END IF;
+
+  UPDATE public.ai_summaries
+  SET expires_at = NULL
+  WHERE id = p_reservation_id
+    AND user_id = v_user_id
+    AND is_complete = false;
+  GET DIAGNOSTICS v_updated = ROW_COUNT;
+
+  RETURN v_updated > 0;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
+REVOKE ALL ON FUNCTION fail_ai_summary_slot(UUID) FROM public;
+GRANT EXECUTE ON FUNCTION fail_ai_summary_slot(UUID) TO authenticated;
 
 
 -- =====================================================================

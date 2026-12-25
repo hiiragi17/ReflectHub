@@ -51,6 +51,7 @@ export async function callOpenAISummary(
     throw {
       code: 'OPENAI_ERROR',
       message: 'AI から空のレスポンスが返却されました。',
+      billed: true,
     } satisfies SummaryError;
   }
 
@@ -59,7 +60,7 @@ export async function callOpenAISummary(
     payload = parseSummaryPayload(content);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'AI レスポンスの解析に失敗しました。';
-    throw { code: 'OPENAI_ERROR', message } satisfies SummaryError;
+    throw { code: 'OPENAI_ERROR', message, billed: true } satisfies SummaryError;
   }
 
   const metadata: SummaryMetadata = {

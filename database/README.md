@@ -304,7 +304,7 @@ WHERE id IN ('daki', 'star', 'wlt', '4l', 'diary');
 
 `ai-summaries.sql` を Supabase SQL Editor で実行する（何度実行してもよい）。
 
-- `ai_summaries` テーブル、RLS、GRANT、書き込み用の RPC 3 つを作る
+- `ai_summaries` テーブル、RLS、GRANT、書き込み用の RPC 4 つを作る
 - クライアントは本人の行の参照のみ。書き込みは RPC 経由
 
 Vercel の Production / Preview に以下の環境変数を設定する:

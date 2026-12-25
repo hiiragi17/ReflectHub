@@ -55,6 +55,8 @@ export interface SummaryError {
   /** INSUFFICIENT_REFLECTIONS のときに UI へ通知する情報 */
   required?: number;
   current?: number;
+  /** OpenAI が応答した後の失敗。料金が発生しているので回数に数える（サーバー内でのみ使う） */
+  billed?: boolean;
 }
 
 export interface OpenAISummaryPayload {

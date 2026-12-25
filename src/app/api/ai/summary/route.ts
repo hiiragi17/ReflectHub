@@ -183,12 +183,14 @@ export async function POST() {
     payload = result.payload;
     metadata = result.metadata;
   } catch (err) {
-    await supabase.rpc('release_ai_summary_slot', {
-      p_reservation_id: reservationId,
-    });
     const wrapped = err as SummaryError;
+    // 応答があった失敗は料金が発生しているので回数に数え、それ以外は予約を返す
+    await supabase.rpc(
+      wrapped?.billed ? 'fail_ai_summary_slot' : 'release_ai_summary_slot',
+      { p_reservation_id: reservationId },
+    );
     if (wrapped?.code === 'OPENAI_ERROR') {
-      return errorResponse(wrapped, 502);
+      return errorResponse({ code: wrapped.code, message: wrapped.message }, 502);
     }
     return errorResponse(
       { code: 'INTERNAL_ERROR', message: '分析の実行に失敗しました。' },
@@ -212,7 +214,8 @@ export async function POST() {
   );
 
   if (completeError || !completedRow) {
-    await supabase.rpc('release_ai_summary_slot', {
+    // OpenAI は応答済みなので、回数に数える
+    await supabase.rpc('fail_ai_summary_slot', {
       p_reservation_id: reservationId,
     });
     return errorResponse(

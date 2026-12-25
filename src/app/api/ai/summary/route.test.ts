@@ -279,6 +279,53 @@ describe('POST /api/ai/summary', () => {
     expect(res.status).toBe(502);
     expect(releaseSpy).toHaveBeenCalled();
   });
+
+  function mockReservation(completeResult = { data: null, error: null as unknown }) {
+    mockSupabase.auth.getUser.mockResolvedValue({ data: { user: USER }, error: null });
+    mockSupabase.from.mockImplementation((table: string) =>
+      table === 'retrospectives'
+        ? setupReflectionsQuery(fourReflections)
+        : { select: vi.fn().mockReturnThis(), in: vi.fn().mockResolvedValue({ data: [] }) },
+    );
+    mockSupabase.rpc.mockImplementation((fn: string) =>
+      Promise.resolve(
+        fn === 'reserve_ai_summary_slot'
+          ? { data: [{ reservation_id: RESERVATION_ID, used: 1 }], error: null }
+          : fn === 'complete_ai_summary'
+            ? completeResult
+            : { data: true, error: null },
+      ),
+    );
+  }
+
+  const calledRpcs = () => mockSupabase.rpc.mock.calls.map(([fn]) => fn);
+
+  it('応答があった失敗は回数に数え、billed は返さない', async () => {
+    mockReservation();
+    callOpenAISummaryMock.mockRejectedValueOnce({
+      code: 'OPENAI_ERROR',
+      message: 'bad json',
+      billed: true,
+    });
+
+    const res = await POST();
+
+    expect(res.status).toBe(502);
+    expect((await res.json()).error).toEqual({ code: 'OPENAI_ERROR', message: 'bad json' });
+    expect(calledRpcs()).toContain('fail_ai_summary_slot');
+    expect(calledRpcs()).not.toContain('release_ai_summary_slot');
+  });
+
+  it('保存に失敗した場合も回数に数える', async () => {
+    mockReservation({ data: null, error: { message: 'db down' } });
+    callOpenAISummaryMock.mockResolvedValueOnce({ payload: {}, metadata: {} });
+
+    const res = await POST();
+
+    expect(res.status).toBe(500);
+    expect(calledRpcs()).toContain('fail_ai_summary_slot');
+    expect(calledRpcs()).not.toContain('release_ai_summary_slot');
+  });
 });
 
 describe('GET /api/ai/summary', () => {

@@ -70,12 +70,18 @@ describe('callOpenAISummary', () => {
     } satisfies Partial<SummaryError>);
   });
 
+  it('応答がなければ billed を付けない', async () => {
+    createMock.mockRejectedValueOnce(new Error('boom'));
+    await expect(callOpenAISummary(baseInput)).rejects.not.toHaveProperty('billed');
+  });
+
   it('空応答は OPENAI_ERROR', async () => {
     createMock.mockResolvedValueOnce({
       choices: [{ message: { content: '' } }],
     });
     await expect(callOpenAISummary(baseInput)).rejects.toMatchObject({
       code: 'OPENAI_ERROR',
+      billed: true,
     });
   });
 
@@ -85,6 +91,7 @@ describe('callOpenAISummary', () => {
     });
     await expect(callOpenAISummary(baseInput)).rejects.toMatchObject({
       code: 'OPENAI_ERROR',
+      billed: true,
     });
   });
 });
