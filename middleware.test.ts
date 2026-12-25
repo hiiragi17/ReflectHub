@@ -128,7 +128,7 @@ describe('middleware CSRF enforcement', () => {
 
   it('exempts /api/cron/*', async () => {
     const res = await middleware(
-      makeRequest({ pathname: '/api/cron/daily-reminder', method: 'POST' }),
+      makeRequest({ pathname: '/api/cron/weekly-reminder', method: 'POST' }),
     );
     expect(res.status).not.toBe(403);
   });
@@ -151,7 +151,7 @@ describe('middleware session-redirect exemptions', () => {
 
   it('does not redirect unauthenticated GET /api/cron/* to /auth', async () => {
     const res = await middleware(
-      makeRequest({ pathname: '/api/cron/daily-reminder', method: 'GET' }),
+      makeRequest({ pathname: '/api/cron/weekly-reminder', method: 'GET' }),
     );
     expect(isRedirectStatus(res.status)).toBe(false);
     expect(res.status).toBeLessThan(400);
@@ -185,6 +185,15 @@ describe('middleware session-redirect exemptions', () => {
     expect(res.status).toBeLessThan(400);
   });
 
+  it.each(['/terms', '/privacy'])(
+    'does not redirect unauthenticated GET %s to /auth (ログイン画面から読める)',
+    async (pathname) => {
+      const res = await middleware(makeRequest({ pathname, method: 'GET' }));
+      expect(isRedirectStatus(res.status)).toBe(false);
+      expect(res.status).toBeLessThan(400);
+    },
+  );
+
   it('still redirects unauthenticated GET /dashboard to /auth', async () => {
     const res = await middleware(
       makeRequest({ pathname: '/dashboard', method: 'GET' }),
@@ -210,4 +219,35 @@ describe('middleware session-redirect exemptions', () => {
     expect(isRedirectStatus(res.status)).toBe(false);
     expect(res.status).toBeLessThan(400);
   });
+});
+
+describe('middleware オープンリダイレクト対策 (/auth?next=)', () => {
+  // ログイン済み (claims あり) のとき、/auth は next に戻す。外部には飛ばさない。
+  function mockLoggedIn() {
+    vi.mocked(createServerClient).mockReturnValue({
+      auth: {
+        getClaims: vi.fn().mockResolvedValue({ data: { claims: { sub: 'u1' } }, error: null }),
+      },
+    } as never);
+  }
+
+  async function redirectLocation(next: string): Promise<string | null> {
+    mockLoggedIn();
+    const req = new NextRequest(`http://localhost/auth?next=${encodeURIComponent(next)}`, {
+      method: 'GET',
+    });
+    const res = await middleware(req);
+    return res.headers.get('location');
+  }
+
+  it('自サイト内のパスには戻す', async () => {
+    expect(await redirectLocation('/history/abc?x=1')).toBe('http://localhost/history/abc?x=1');
+  });
+
+  it.each([['/\\evil.com'], ['/\\/evil.com'], ['//evil.com'], ['/\t/evil.com'], ['https://evil.com'], ['/.//evil.com'], ['/%2e//evil.com'], ['/..//evil.com']])(
+    '外部に解決される next (%j) は /dashboard にする',
+    async (next) => {
+      expect(await redirectLocation(next)).toBe('http://localhost/dashboard');
+    },
+  );
 });

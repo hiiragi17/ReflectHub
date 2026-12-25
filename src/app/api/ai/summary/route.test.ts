@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { NextRequest } from 'next/server';
 
 const { mockSupabase, callOpenAISummaryMock } = vi.hoisted(() => {
   return {
@@ -42,7 +41,7 @@ const reflection = {
   updated_at: '',
 };
 
-// 期間サマリーは MIN_REFLECTIONS_FOR_SUMMARY (4) 件以上で実行される。
+// まとめ分析は MIN_REFLECTIONS_FOR_SUMMARY (4) 件以上で実行される。
 // レート制限・成功系のテストは下限を満たす必要があるので 4 件用意する。
 const fourReflections = Array.from({ length: 4 }, (_, i) => ({
   ...reflection,
@@ -53,7 +52,7 @@ const fourReflections = Array.from({ length: 4 }, (_, i) => ({
 const completedSummary = {
   id: 'sum-1',
   user_id: USER.id,
-  period: 'week',
+  period: 'recent',
   period_start: '2026-04-13',
   period_end: '2026-04-19',
   reflection_count: 1,
@@ -70,21 +69,6 @@ const completedSummary = {
   updated_at: '2026-04-15T00:00:00Z',
 };
 
-function makePostRequest(body: unknown) {
-  return new NextRequest('http://localhost/api/ai/summary', {
-    method: 'POST',
-    body: JSON.stringify(body),
-    headers: { 'Content-Type': 'application/json' },
-  });
-}
-
-function makeGetRequest(period?: string) {
-  const url = period
-    ? `http://localhost/api/ai/summary?period=${period}`
-    : 'http://localhost/api/ai/summary';
-  return new NextRequest(url);
-}
-
 function setupReflectionsQuery(rows: unknown[], error: unknown = null) {
   const chain = {
     select: vi.fn().mockReturnThis(),
@@ -92,7 +76,9 @@ function setupReflectionsQuery(rows: unknown[], error: unknown = null) {
     gte: vi.fn().mockReturnThis(),
     lte: vi.fn().mockReturnThis(),
     in: vi.fn().mockReturnThis(),
-    order: vi.fn().mockResolvedValue({ data: rows, error }),
+    order: vi.fn().mockReturnThis(),
+    // 新しい順で返る想定
+    limit: vi.fn().mockResolvedValue({ data: [...rows].reverse(), error }),
   };
   return chain;
 }
@@ -105,20 +91,14 @@ describe('POST /api/ai/summary', () => {
 
   it('未認証なら 401', async () => {
     mockSupabase.auth.getUser.mockResolvedValue({ data: { user: null }, error: null });
-    const res = await POST(makePostRequest({ period: 'week' }));
+    const res = await POST();
     expect(res.status).toBe(401);
   });
 
-  it('period が不正なら 400', async () => {
-    mockSupabase.auth.getUser.mockResolvedValue({ data: { user: USER }, error: null });
-    const res = await POST(makePostRequest({ period: 'yearly' }));
-    expect(res.status).toBe(400);
-  });
-
-  it('期間内に振り返りがなければ NO_REFLECTIONS', async () => {
+  it('振り返りがなければ NO_REFLECTIONS', async () => {
     mockSupabase.auth.getUser.mockResolvedValue({ data: { user: USER }, error: null });
     mockSupabase.from.mockImplementation(() => setupReflectionsQuery([]));
-    const res = await POST(makePostRequest({ period: 'week' }));
+    const res = await POST();
     expect(res.status).toBe(404);
     const json = await res.json();
     expect(json.error.code).toBe('NO_REFLECTIONS');
@@ -130,7 +110,7 @@ describe('POST /api/ai/summary', () => {
     mockSupabase.from.mockImplementation(() =>
       setupReflectionsQuery(fourReflections.slice(0, 3)),
     );
-    const res = await POST(makePostRequest({ period: 'week' }));
+    const res = await POST();
     expect(res.status).toBe(422);
     const json = await res.json();
     expect(json.error.code).toBe('INSUFFICIENT_REFLECTIONS');
@@ -157,14 +137,14 @@ describe('POST /api/ai/summary', () => {
       error: null,
     });
 
-    const res = await POST(makePostRequest({ period: 'week' }));
+    const res = await POST();
     expect(res.status).toBe(429);
     const json = await res.json();
     expect(json.error.code).toBe('RATE_LIMITED');
     expect(json.rate_limit.remaining).toBe(0);
   });
 
-  it('同一期間の連続生成は 409 DUPLICATE_PERIOD', async () => {
+  it('連続生成は 409 DUPLICATE_PERIOD', async () => {
     mockSupabase.auth.getUser.mockResolvedValue({ data: { user: USER }, error: null });
     mockSupabase.from.mockImplementation(() => setupReflectionsQuery(fourReflections));
     mockSupabase.rpc.mockResolvedValueOnce({
@@ -179,7 +159,7 @@ describe('POST /api/ai/summary', () => {
       error: null,
     });
 
-    const res = await POST(makePostRequest({ period: 'week' }));
+    const res = await POST();
     expect(res.status).toBe(409);
     const json = await res.json();
     expect(json.error.code).toBe('DUPLICATE_PERIOD');
@@ -233,7 +213,7 @@ describe('POST /api/ai/summary', () => {
       metadata: { tokens_used: 1, model: 'gpt-4o-mini', version: '1.0.0' },
     });
 
-    const res = await POST(makePostRequest({ period: 'week' }));
+    const res = await POST();
     expect(res.status).toBe(201);
     const json = await res.json();
     expect(json.summary.id).toBe('sum-1');
@@ -270,7 +250,7 @@ describe('POST /api/ai/summary', () => {
       message: 'boom',
     });
 
-    const res = await POST(makePostRequest({ period: 'week' }));
+    const res = await POST();
     expect(res.status).toBe(502);
     expect(releaseSpy).toHaveBeenCalled();
   });
@@ -283,17 +263,11 @@ describe('GET /api/ai/summary', () => {
 
   it('未認証なら 401', async () => {
     mockSupabase.auth.getUser.mockResolvedValue({ data: { user: null }, error: null });
-    const res = await GET(makeGetRequest('week'));
+    const res = await GET();
     expect(res.status).toBe(401);
   });
 
-  it('period 未指定なら 400', async () => {
-    mockSupabase.auth.getUser.mockResolvedValue({ data: { user: USER }, error: null });
-    const res = await GET(makeGetRequest());
-    expect(res.status).toBe(400);
-  });
-
-  it('該当期間のサマリーと現在の振り返り件数を返す', async () => {
+  it('最新の分析と振り返り件数を返す', async () => {
     mockSupabase.auth.getUser.mockResolvedValue({ data: { user: USER }, error: null });
     mockSupabase.from.mockImplementation((table: string) => {
       if (table === 'ai_summaries') {
@@ -309,15 +283,13 @@ describe('GET /api/ai/summary', () => {
         // count + head のチェーン (select で count を要求し、最終的に Promise を返す)
         return {
           select: vi.fn().mockReturnThis(),
-          eq: vi.fn().mockReturnThis(),
-          gte: vi.fn().mockReturnThis(),
-          lte: vi.fn().mockResolvedValue({ count: 5, error: null }),
+          eq: vi.fn().mockResolvedValue({ count: 5, error: null }),
         };
       }
       throw new Error(`unexpected table: ${table}`);
     });
 
-    const res = await GET(makeGetRequest('week'));
+    const res = await GET();
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.summary.id).toBe('sum-1');
@@ -340,15 +312,13 @@ describe('GET /api/ai/summary', () => {
       if (table === 'retrospectives') {
         return {
           select: vi.fn().mockReturnThis(),
-          eq: vi.fn().mockReturnThis(),
-          gte: vi.fn().mockReturnThis(),
-          lte: vi.fn().mockResolvedValue({ count: null, error: { message: 'boom' } }),
+          eq: vi.fn().mockResolvedValue({ count: null, error: { message: 'boom' } }),
         };
       }
       throw new Error(`unexpected table: ${table}`);
     });
 
-    const res = await GET(makeGetRequest('week'));
+    const res = await GET();
     expect(res.status).toBe(500);
   });
 });

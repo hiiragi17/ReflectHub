@@ -5,7 +5,7 @@ import Header from '@/components/layout/Header';
 import { useRouter } from 'next/navigation';
 
 // プライバシーポリシーの最終更新日（固定値）
-const POLICY_LAST_UPDATED = new Date('2026-01-31');
+const POLICY_LAST_UPDATED = new Date('2026-12-25');
 
 export default function PrivacyPage() {
   const { user, signOut } = useAuth();
@@ -64,6 +64,7 @@ export default function PrivacyPage() {
               <li>サービスの改善・新機能の開発</li>
               <li>利用規約違反の対応</li>
               <li>サービスに関するお知らせ</li>
+              <li>AI による振り返りの分析（ユーザーが実行した場合）</li>
             </ul>
           </section>
 
@@ -83,7 +84,22 @@ export default function PrivacyPage() {
 
           <section>
             <h2 className="text-2xl font-semibold text-gray-900 mb-4">
-              4. 個人情報の安全管理
+              4. AI による分析と外部サービスへの送信
+            </h2>
+            <p className="text-gray-700 leading-relaxed mb-3">
+              分析ページの「AI ふりかえり」を実行した場合に限り、次の情報を外部サービスに送信します。ボタンを押すことで、この送信に同意したものとします。
+            </p>
+            <ul className="list-disc list-inside text-gray-700 leading-relaxed ml-4 space-y-2">
+              <li>送信する情報: 直近の振り返り（最大8件）の本文・日付・フレームワーク名・タグ・気分</li>
+              <li>送信先: OpenAI（米国）。送信先での取り扱いは、同社の利用条件に従います</li>
+              <li>利用目的: 振り返りの分析結果の生成</li>
+              <li>保存: 生成した分析結果は、当サービスのデータベースに保存します</li>
+            </ul>
+          </section>
+
+          <section>
+            <h2 className="text-2xl font-semibold text-gray-900 mb-4">
+              5. 個人情報の安全管理
             </h2>
             <p className="text-gray-700 leading-relaxed">
               当サービスは、個人情報の漏えい、滅失またはき損の防止その他の個人情報の安全管理のために必要かつ適切な措置を講じます。
@@ -92,7 +108,7 @@ export default function PrivacyPage() {
 
           <section>
             <h2 className="text-2xl font-semibold text-gray-900 mb-4">
-              5. Cookie（クッキー）について
+              6. Cookie（クッキー）について
             </h2>
             <p className="text-gray-700 leading-relaxed">
               当サービスでは、ユーザーの利便性向上のためにCookieを使用しています。Cookieは、ユーザーがウェブサイトを再訪問した際に、より快適にサービスをご利用いただくための技術です。Cookieの使用を希望されない場合は、ブラウザの設定により無効化することが可能です。
@@ -101,7 +117,7 @@ export default function PrivacyPage() {
 
           <section>
             <h2 className="text-2xl font-semibold text-gray-900 mb-4">
-              6. プライバシーポリシーの変更
+              7. プライバシーポリシーの変更
             </h2>
             <p className="text-gray-700 leading-relaxed">
               当サービスは、法令の変更等に伴い、本プライバシーポリシーを変更することがあります。変更後のプライバシーポリシーは、本ページに掲載した時点で効力を生じるものとします。
@@ -110,7 +126,7 @@ export default function PrivacyPage() {
 
           <section>
             <h2 className="text-2xl font-semibold text-gray-900 mb-4">
-              7. お問い合わせ
+              8. お問い合わせ
             </h2>
             <p className="text-gray-700 leading-relaxed">
               本プライバシーポリシーに関するお問い合わせは、当サービス内のお問い合わせフォームよりご連絡ください。

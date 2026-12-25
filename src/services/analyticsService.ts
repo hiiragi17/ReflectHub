@@ -12,7 +12,9 @@ import type {
   PeriodComparison,
   FrameworkDistribution,
   TrendPoint,
+  NextAction,
 } from '@/types/analytics';
+import { getTodayInJst } from '@/utils/reflectionDate';
 
 export const DEFAULT_HEATMAP_WEEKS = 12;
 
@@ -49,11 +51,20 @@ const addDays = (date: Date, days: number): Date => {
   return result;
 };
 
+/**
+ * 指定した月数だけずらした月の 1 日を返す。日を残して setMonth すると、
+ * 存在しない日（例: 11/31）が翌月に繰り上がって月がずれる。
+ */
 const addMonths = (date: Date, months: number): Date => {
-  const result = new Date(date);
-  result.setMonth(result.getMonth() + months);
-  return result;
+  return new Date(date.getFullYear(), date.getMonth() + months, 1);
 };
+
+/**
+ * 集計の基準日（JST の今日）。reflection_date は JST の日付なので、
+ * サーバーのタイムゾーン（本番は UTC）に左右されないようにする。
+ * 各関数の now は、この形の「ローカルの年月日が基準日を表す Date」として扱う。
+ */
+const todayForReflections = (): Date => parseDate(getTodayInJst());
 
 const countCharacters = (reflection: Reflection): number => {
   return Object.values(reflection.content || {}).reduce(
@@ -72,7 +83,7 @@ const isInRange = (date: Date, start: Date, end: Date): boolean => {
 
 export const calculateBasicStats = (
   reflections: Reflection[],
-  now: Date = new Date(),
+  now: Date = todayForReflections(),
 ): BasicStats => {
   const total = reflections.length;
   const totalChars = reflections.reduce((sum, r) => sum + countCharacters(r), 0);
@@ -120,7 +131,7 @@ export const calculateBasicStats = (
 
 export const calculateStreak = (
   reflections: Reflection[],
-  now: Date = new Date(),
+  now: Date = todayForReflections(),
 ): StreakStats => {
   if (reflections.length === 0) {
     return { currentStreak: 0, bestStreak: 0, totalActiveDays: 0 };
@@ -187,7 +198,7 @@ export const calculateStreak = (
  */
 export const calculateWeeklyStreak = (
   reflections: Reflection[],
-  now: Date = new Date(),
+  now: Date = todayForReflections(),
 ): WeeklyStreakStats => {
   if (reflections.length === 0) {
     return { currentStreak: 0, bestStreak: 0, totalActiveWeeks: 0 };
@@ -255,7 +266,7 @@ export const calculateWeeklyStreak = (
  */
 export const calculateThisWeekStatus = (
   reflections: Reflection[],
-  now: Date = new Date(),
+  now: Date = todayForReflections(),
 ): ThisWeekStatus => {
   const basicStats = calculateBasicStats(reflections, now);
   return {
@@ -267,7 +278,7 @@ export const calculateThisWeekStatus = (
 export const buildWeeklyHeatmap = (
   reflections: Reflection[],
   weeks: number = DEFAULT_HEATMAP_WEEKS,
-  now: Date = new Date(),
+  now: Date = todayForReflections(),
 ): HeatmapCell[] => {
   const currentWeekStart = startOfWeek(now);
   const buckets = new Map<string, HeatmapCell>();
@@ -401,7 +412,7 @@ const buildMonthlyTrend = (
 
 export const calculateTrends = (
   reflections: Reflection[],
-  now: Date = new Date(),
+  now: Date = todayForReflections(),
   options: { weeks?: number; months?: number } = {},
 ): AnalyticsTrends => {
   const { weeks = 12, months = 6 } = options;
@@ -411,9 +422,39 @@ export const calculateTrends = (
   };
 };
 
+// フレームワークごとに項目の id が違うので、項目名で「次の行動」の欄を見分ける
+const NEXT_ACTION_LABEL = /^\s*try\s*$|次にやる/i;
+
+export const findPreviousAction = (
+  reflections: Reflection[],
+  frameworks: Framework[],
+): NextAction | null => {
+  const newestFirst = [...reflections].sort(
+    (a, b) =>
+      b.reflection_date.localeCompare(a.reflection_date) ||
+      b.created_at.localeCompare(a.created_at),
+  );
+
+  for (const reflection of newestFirst) {
+    const framework = frameworks.find((f) => f.id === reflection.framework_id);
+    const field = framework?.schema.find((f) => NEXT_ACTION_LABEL.test(f.label));
+    const text = field ? reflection.content?.[field.id]?.trim() : undefined;
+    if (framework && field && text) {
+      return {
+        reflectionDate: reflection.reflection_date,
+        frameworkName: framework.name,
+        label: field.label,
+        text,
+      };
+    }
+  }
+  return null;
+};
+
 export const getSummary = (
   reflections: Reflection[],
-  now: Date = new Date(),
+  now: Date = todayForReflections(),
+  frameworks: Framework[] = [],
 ): AnalyticsSummary => {
   const basicStats = calculateBasicStats(reflections, now);
   const streak = calculateStreak(reflections, now);
@@ -427,6 +468,7 @@ export const getSummary = (
   const weekComparison = calculateWeekComparison(basicStats);
 
   return {
+    previousAction: findPreviousAction(reflections, frameworks),
     basicStats,
     streak,
     weeklyStreak,
@@ -439,7 +481,7 @@ export const getSummary = (
 
 export const getTrends = (
   reflections: Reflection[],
-  now: Date = new Date(),
+  now: Date = todayForReflections(),
   options?: { weeks?: number; months?: number },
 ): AnalyticsTrends => {
   return calculateTrends(reflections, now, options);

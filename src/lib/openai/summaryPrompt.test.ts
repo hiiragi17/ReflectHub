@@ -55,14 +55,13 @@ describe('buildSummaryUserPrompt', () => {
       baseReflection({ id: 'r2', reflection_date: '2026-04-08' }),
     ];
     const prompt = buildSummaryUserPrompt({
-      period: 'month',
       periodStart: '2026-04-01',
       periodEnd: '2026-04-30',
       reflections,
       frameworksById: { 'fw-1': framework },
     });
 
-    expect(prompt).toContain('期間サマリー分析');
+    expect(prompt).toContain('直近の振り返りのまとめ分析');
     expect(prompt).toContain('2026-04-01 〜 2026-04-30');
     expect(prompt).toContain('振り返り 1 (2026-04-01');
     expect(prompt).toContain('振り返り 2 (2026-04-08');
@@ -75,7 +74,6 @@ describe('buildSummaryUserPrompt', () => {
       baseReflection({ id: `r${i}`, reflection_date: `2026-01-${String(i + 1).padStart(2, '0')}` }),
     );
     const prompt = buildSummaryUserPrompt({
-      period: 'quarter',
       periodStart: '2026-01-01',
       periodEnd: '2026-03-31',
       reflections,
@@ -90,7 +88,6 @@ describe('buildSummaryUserPrompt', () => {
   it('長文フィールドは切り詰める', () => {
     const long = 'あ'.repeat(2000);
     const prompt = buildSummaryUserPrompt({
-      period: 'week',
       periodStart: '2026-04-01',
       periodEnd: '2026-04-07',
       reflections: [baseReflection({ content: { keep: long } })],

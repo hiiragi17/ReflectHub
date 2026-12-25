@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   calculateBasicStats,
   calculateStreak,
@@ -10,6 +10,7 @@ import {
   getSummary,
   getTrends,
   getDistribution,
+  findPreviousAction,
 } from './analyticsService';
 import type { Reflection } from '@/types/reflection';
 import type { Framework } from '@/types/framework';
@@ -390,5 +391,85 @@ describe('analyticsService', () => {
       const distribution = getDistribution(reflections, FRAMEWORKS);
       expect(distribution.frameworks).toHaveLength(2);
     });
+  });
+});
+
+describe('月末の月計算', () => {
+  const now = new Date(2026, 11, 31); // 2026-12-31
+
+  it('31 日でも先月は 11 月になる', () => {
+    const stats = calculateBasicStats(
+      [buildReflection({ reflection_date: '2026-11-15' })],
+      now,
+    );
+
+    expect(stats.lastMonth).toBe(1);
+    expect(stats.thisMonth).toBe(0);
+  });
+
+  it('31 日でも月次推移の月が抜けたり重なったりしない', () => {
+    const { monthly } = calculateTrends([], now, { months: 6 });
+
+    expect(monthly.map((p) => p.period)).toEqual([
+      '2026-07',
+      '2026-08',
+      '2026-09',
+      '2026-10',
+      '2026-11',
+      '2026-12',
+    ]);
+  });
+});
+
+describe('基準日は日本時間の今日', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // UTC では 2027-01-31(日)、日本時間では 2027-02-01(月) の 0:30
+  const jstMondayMidnight = new Date('2027-01-31T15:30:00Z');
+
+  it('now を省略すると、週と月の区切りを日本時間で数える', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(jstMondayMidnight);
+    const reflections = [buildReflection({ reflection_date: '2027-02-01' })];
+
+    const { basicStats } = getSummary(reflections);
+    const trends = getTrends(reflections);
+
+    expect(basicStats.thisWeek).toBe(1);
+    expect(basicStats.thisMonth).toBe(1);
+    expect(trends.monthly.at(-1)).toMatchObject({ period: '2027-02', count: 1 });
+    expect(trends.weekly.at(-1)?.count).toBe(1);
+  });
+});
+
+describe('findPreviousAction', () => {
+  const field = (id: string, label: string) => ({ id, label, placeholder: '' });
+  const frameworks: Framework[] = [
+    { ...FRAMEWORKS[0], schema: [field('t', '次にやること')] },
+    { ...FRAMEWORKS[1], schema: [field('try', 'Try')] },
+  ];
+
+  it('次の行動が書かれた、いちばん新しい振り返りを返す', () => {
+    const result = findPreviousAction(
+      [
+        buildReflection({ framework_id: 'ywt', reflection_date: '2026-04-04', content: { t: '古い' } }),
+        buildReflection({ framework_id: 'kpt', reflection_date: '2026-04-11', content: { try: '朝活' } }),
+        buildReflection({ framework_id: 'ywt', reflection_date: '2026-04-18', content: { t: '  ' } }),
+      ],
+      frameworks,
+    );
+
+    expect(result).toEqual({
+      reflectionDate: '2026-04-11',
+      frameworkName: 'kpt',
+      label: 'Try',
+      text: '朝活',
+    });
+  });
+
+  it('該当する欄がなければ null', () => {
+    expect(findPreviousAction([buildReflection({})], FRAMEWORKS)).toBeNull();
   });
 });

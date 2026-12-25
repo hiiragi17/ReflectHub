@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import {
   Sparkles,
   Repeat,
@@ -17,15 +18,6 @@ import { useAISummary } from '@/hooks/useAISummary';
 import { InsightCard } from './InsightCard';
 import { RecommendationList } from './RecommendationList';
 import { MoodTrendBadge } from './MoodTrendBadge';
-import type { SummaryPeriod } from '@/types/summary';
-
-const PERIOD_LABEL: Record<SummaryPeriod, string> = {
-  week: '今週',
-  month: '今月',
-  quarter: '今四半期',
-};
-
-const PERIODS: SummaryPeriod[] = ['week', 'month', 'quarter'];
 
 function formatCreatedAt(value: string): string {
   try {
@@ -46,16 +38,12 @@ export function SummaryPanel() {
     isAnalyzing,
     error,
     rateLimit,
-    period,
     reflectionCount,
     minRequired,
-    setPeriod,
     analyze,
-  } = useAISummary('week');
+  } = useAISummary();
 
-  const buttonLabel = summary
-    ? `${PERIOD_LABEL[period]}を再分析`
-    : `${PERIOD_LABEL[period]}の振り返りを AI に分析させる`;
+  const buttonLabel = summary ? '再分析する' : 'AI に分析させる';
 
   // 件数取得済みで minRequired を満たさないときはボタンを無効化する。
   // 取得前 (null) は既存の挙動を維持。
@@ -74,7 +62,7 @@ export function SummaryPanel() {
           <div className="flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-indigo-500" />
             <h2 className="text-lg font-semibold text-gray-900">
-              AI 期間サマリー分析
+              AI ふりかえり
             </h2>
           </div>
           <div className="flex items-center gap-3">
@@ -104,31 +92,12 @@ export function SummaryPanel() {
           </div>
         </div>
 
-        <div
-          className="flex gap-1 rounded-md bg-gray-100 p-1 w-fit"
-          role="tablist"
-          aria-label="分析期間"
-        >
-          {PERIODS.map((p) => (
-            <button
-              key={p}
-              type="button"
-              role="tab"
-              aria-selected={period === p}
-              onClick={() => setPeriod(p)}
-              disabled={isAnalyzing}
-              className={cn(
-                'px-3 py-1.5 text-xs font-medium rounded transition-colors',
-                period === p
-                  ? 'bg-white text-gray-900 shadow-sm'
-                  : 'text-gray-600 hover:text-gray-900',
-              )}
-              data-testid={`period-tab-${p}`}
-            >
-              {PERIOD_LABEL[p]}
-            </button>
-          ))}
-        </div>
+        <p className="text-xs text-gray-500">
+          ボタンを押すと、直近の振り返り（本文・タグ・気分など）を OpenAI に送って分析します。
+          <Link href="/privacy" className="ml-1 underline hover:text-gray-700">
+            プライバシーポリシー
+          </Link>
+        </p>
 
         {insufficient && !error && (
           <div
@@ -142,7 +111,7 @@ export function SummaryPanel() {
                 分析にはあと {shortfall} 件の振り返りが必要です（現在 {reflectionCount} / {minRequired} 件）。
               </p>
               <p className="text-xs mt-1">
-                期間サマリーは複数件の比較・推移から気づきを抽出するため、ある程度件数が貯まってから実行できます。
+                複数件を比べて気づきを出すため、ある程度件数が貯まってから実行できます。
               </p>
             </div>
           </div>
@@ -168,7 +137,7 @@ export function SummaryPanel() {
               )}
               {error.code === 'INSUFFICIENT_REFLECTIONS' && (
                 <p className="text-xs mt-1">
-                  期間サマリーは複数件の比較・推移から気づきを抽出するため、ある程度件数が必要です。
+                  複数件を比べて気づきを出すため、ある程度件数が必要です。
                 </p>
               )}
             </div>
@@ -180,8 +149,8 @@ export function SummaryPanel() {
         ) : summary ? (
           <div className="space-y-5">
             <div className="text-xs text-gray-500">
-              対象期間: {summary.period_start} 〜 {summary.period_end}（
-              {summary.reflection_count} 件の振り返り）
+              直近 {summary.reflection_count} 件の振り返り（{summary.period_start} 〜{' '}
+              {summary.period_end}）
             </div>
 
             <MoodTrendBadge trend={summary.mood_trend} />
@@ -189,7 +158,7 @@ export function SummaryPanel() {
             {summary.growth_summary && (
               <div className="rounded-lg border border-indigo-100 bg-indigo-50/50 p-4">
                 <h3 className="text-sm font-semibold text-indigo-900 mb-1">
-                  期間全体の振り返り
+                  全体のまとめ
                 </h3>
                 <p className="text-sm text-gray-700 leading-relaxed whitespace-pre-wrap">
                   {summary.growth_summary}
@@ -230,12 +199,10 @@ export function SummaryPanel() {
           </div>
         ) : (
           <div className="rounded-md border border-dashed border-gray-200 p-6 text-center">
-            <p className="text-sm text-gray-600">
-              {PERIOD_LABEL[period]}の AI 分析はまだ生成されていません。
-            </p>
+            <p className="text-sm text-gray-600">AI の分析はまだありません。</p>
             <p className="text-xs text-gray-500 mt-1">
-              上のボタンを押すと、{PERIOD_LABEL[period]}の振り返りを横断的に分析し、
-              繰り返し登場するテーマ・継続している習慣・新しく出てきた課題を抽出します。
+              直近の振り返りをまとめて読み、繰り返し出てくるテーマ・続いている習慣・
+              新しく出てきた課題を抽出します。
             </p>
           </div>
         )}

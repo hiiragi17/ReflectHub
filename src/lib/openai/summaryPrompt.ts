@@ -3,10 +3,9 @@ import type { Framework } from '@/types/framework';
 import type {
   MoodTrend,
   OpenAISummaryPayload,
-  SummaryPeriod,
 } from '@/types/summary';
 
-export const SUMMARY_SYSTEM_PROMPT = `あなたはユーザーの振り返り（リフレクション）を期間単位で横断的に分析する熟練のコーチです。
+export const SUMMARY_SYSTEM_PROMPT = `あなたはユーザーの振り返り（リフレクション）をまとめて横断的に分析する熟練のコーチです。
 複数の振り返りを並べて読み、「この期間を通じて何が見えてくるか」を抽出してください。
 
 重要な観点（1 件単体の言い換えではなく、複数件の比較・推移から得られる気づきに焦点を当てること）:
@@ -47,14 +46,7 @@ function sanitizeText(value: string): string {
   return `${trimmed.slice(0, MAX_FIELD_CHARS)}…`;
 }
 
-const PERIOD_LABEL: Record<SummaryPeriod, string> = {
-  week: '週',
-  month: '月',
-  quarter: '四半期',
-};
-
 export interface BuildSummaryPromptInput {
-  period: SummaryPeriod;
   periodStart: string;
   periodEnd: string;
   reflections: Reflection[];
@@ -62,13 +54,11 @@ export interface BuildSummaryPromptInput {
 }
 
 export function buildSummaryUserPrompt(input: BuildSummaryPromptInput): string {
-  const { period, periodStart, periodEnd, reflections, frameworksById } = input;
+  const { periodStart, periodEnd, reflections, frameworksById } = input;
   const reflectionsToUse = reflections.slice(0, MAX_REFLECTIONS);
 
   const lines: string[] = [];
-  lines.push(
-    `# 期間サマリー分析（${PERIOD_LABEL[period]}）`,
-  );
+  lines.push('# 直近の振り返りのまとめ分析');
   lines.push(
     `対象期間: ${periodStart} 〜 ${periodEnd}（${reflectionsToUse.length} 件の振り返り）`,
   );

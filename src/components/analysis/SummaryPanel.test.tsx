@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { SummaryPanel } from './SummaryPanel';
+import { _resetCSRFCacheForTest } from '@/lib/api/apiClient';
 
 const completedSummary = {
   id: 'sum-1',
   user_id: 'u1',
-  period: 'week',
+  period: 'recent',
   period_start: '2026-04-13',
   period_end: '2026-04-19',
   reflection_count: 3,
@@ -23,6 +24,7 @@ const completedSummary = {
 describe('SummaryPanel', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    _resetCSRFCacheForTest();
   });
 
   it('既存のサマリーがあれば表示する', async () => {
@@ -47,33 +49,7 @@ describe('SummaryPanel', () => {
     render(<SummaryPanel />);
 
     await waitFor(() => {
-      expect(screen.getByText(/まだ生成されていません/)).toBeInTheDocument();
-    });
-  });
-
-  it('期間タブを切り替えるとフェッチが再実行される', async () => {
-    const fetchSpy = vi
-      .spyOn(global, 'fetch')
-      .mockResolvedValue(
-        new Response(JSON.stringify({ summary: null }), { status: 200 }),
-      );
-
-    render(<SummaryPanel />);
-
-    await waitFor(() => {
-      expect(fetchSpy).toHaveBeenCalledWith(
-        '/api/ai/summary?period=week',
-        expect.any(Object),
-      );
-    });
-
-    fireEvent.click(screen.getByTestId('period-tab-month'));
-
-    await waitFor(() => {
-      expect(fetchSpy).toHaveBeenCalledWith(
-        '/api/ai/summary?period=month',
-        expect.any(Object),
-      );
+      expect(screen.getByText(/分析はまだありません/)).toBeInTheDocument();
     });
   });
 
@@ -115,45 +91,43 @@ describe('SummaryPanel', () => {
     render(<SummaryPanel />);
 
     await waitFor(() => {
-      expect(screen.getByText(/まだ生成されていません/)).toBeInTheDocument();
+      expect(screen.getByText(/分析はまだありません/)).toBeInTheDocument();
     });
     expect(screen.queryByTestId('insufficient-notice')).not.toBeInTheDocument();
     expect(screen.getByTestId('analyze-button')).not.toBeDisabled();
   });
 
-  it('分析ボタンを押すと POST が呼ばれる', async () => {
-    const fetchSpy = vi
-      .spyOn(global, 'fetch')
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ summary: null }), { status: 200 }),
-      )
-      .mockResolvedValueOnce(
-        new Response(
+  it('分析ボタンを押すと、CSRF トークンを付けて POST する', async () => {
+    const fetchSpy = vi.spyOn(global, 'fetch').mockImplementation(async (input, init) => {
+      if (String(input).includes('csrf')) {
+        return new Response(JSON.stringify({ token: 'csrf-token' }), { status: 200 });
+      }
+      if (init?.method === 'POST') {
+        return new Response(
           JSON.stringify({
             summary: completedSummary,
             rate_limit: { remaining: 1, limit: 2, reset_at: '2026-04-20T00:00:00Z' },
           }),
           { status: 201 },
-        ),
-      );
+        );
+      }
+      return new Response(JSON.stringify({ summary: null }), { status: 200 });
+    });
 
     render(<SummaryPanel />);
 
     await waitFor(() => {
-      expect(screen.getByText(/まだ生成されていません/)).toBeInTheDocument();
+      expect(screen.getByText(/分析はまだありません/)).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByTestId('analyze-button'));
 
     await waitFor(() => {
-      expect(fetchSpy).toHaveBeenCalledWith(
-        '/api/ai/summary',
-        expect.objectContaining({ method: 'POST' }),
-      );
-    });
-
-    await waitFor(() => {
       expect(screen.getByText('時間管理')).toBeInTheDocument();
     });
+
+    const post = fetchSpy.mock.calls.find(([, init]) => init?.method === 'POST');
+    expect(post?.[0]).toBe('/api/ai/summary');
+    expect(JSON.stringify([...new Headers(post?.[1]?.headers)])).toContain('csrf-token');
   });
 });

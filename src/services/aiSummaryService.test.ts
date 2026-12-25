@@ -12,30 +12,8 @@ vi.mock('@/lib/openai/client', () => ({
 
 import {
   callOpenAISummary,
-  resolvePeriodRange,
 } from './aiSummaryService';
 import type { SummaryError } from '@/types/summary';
-
-describe('resolvePeriodRange', () => {
-  it('week: 月曜始まり〜日曜終わり', () => {
-    const range = resolvePeriodRange('week', new Date('2026-04-15T12:00:00Z'));
-    // start should be a Monday on/before 2026-04-15 (which is a Wednesday)
-    expect(range.start <= '2026-04-15').toBe(true);
-    expect(range.end >= '2026-04-15').toBe(true);
-  });
-
-  it('month: 月初〜月末', () => {
-    const range = resolvePeriodRange('month', new Date('2026-04-15T12:00:00Z'));
-    expect(range.start).toBe('2026-04-01');
-    expect(range.end).toBe('2026-04-30');
-  });
-
-  it('quarter: 四半期', () => {
-    const range = resolvePeriodRange('quarter', new Date('2026-05-15T12:00:00Z'));
-    expect(range.start).toBe('2026-04-01');
-    expect(range.end).toBe('2026-06-30');
-  });
-});
 
 describe('callOpenAISummary', () => {
   beforeEach(() => {
@@ -43,7 +21,6 @@ describe('callOpenAISummary', () => {
   });
 
   const baseInput = {
-    period: 'week' as const,
     periodStart: '2026-04-01',
     periodEnd: '2026-04-07',
     reflections: [

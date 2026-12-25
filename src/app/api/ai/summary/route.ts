@@ -1,23 +1,18 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import {
   callOpenAISummary,
   DAILY_RATE_LIMIT,
   MIN_REFLECTIONS_FOR_SUMMARY,
-  resolvePeriodRange,
+  RECENT_REFLECTIONS_LIMIT,
 } from '@/services/aiSummaryService';
 import type { Reflection } from '@/types/reflection';
 import type { Framework } from '@/types/framework';
 import type {
   Summary,
   SummaryError,
-  SummaryPeriod,
   SummaryResponse,
 } from '@/types/summary';
-
-interface RawBody {
-  period?: unknown;
-}
 
 interface ReservationRow {
   reservation_id: string | null;
@@ -29,11 +24,7 @@ interface ReservationRow {
 const WINDOW_HOURS = 24;
 const RESERVATION_LEASE_SECONDS = 300;
 
-const ALLOWED_PERIODS: SummaryPeriod[] = ['week', 'month', 'quarter'];
-
-function isValidPeriod(value: unknown): value is SummaryPeriod {
-  return typeof value === 'string' && ALLOWED_PERIODS.includes(value as SummaryPeriod);
-}
+const PERIOD = 'recent';
 
 function errorResponse(error: SummaryError, status: number) {
   return NextResponse.json({ error }, { status });
@@ -43,28 +34,7 @@ function fallbackResetAt(): string {
   return new Date(Date.now() + WINDOW_HOURS * 60 * 60 * 1000).toISOString();
 }
 
-export async function POST(request: NextRequest) {
-  let body: RawBody;
-  try {
-    body = (await request.json()) as RawBody;
-  } catch {
-    return errorResponse(
-      { code: 'INVALID_REQUEST', message: 'リクエストボディが不正です。' },
-      400,
-    );
-  }
-
-  if (!isValidPeriod(body?.period)) {
-    return errorResponse(
-      {
-        code: 'INVALID_REQUEST',
-        message: 'period は week / month / quarter のいずれかを指定してください。',
-      },
-      400,
-    );
-  }
-  const period: SummaryPeriod = body.period;
-
+export async function POST() {
   const supabase = await createClient();
   const {
     data: { user },
@@ -75,16 +45,14 @@ export async function POST(request: NextRequest) {
     return errorResponse({ code: 'UNAUTHORIZED', message: '認証が必要です。' }, 401);
   }
 
-  const range = resolvePeriodRange(period);
-
-  // 期間内の振り返りを取得（RLS で本人のもののみ）
+  // 新しい順に直近の分だけ取得（RLS で本人のもののみ）
   const { data: reflectionRows, error: reflectionError } = await supabase
     .from('retrospectives')
     .select('*')
     .eq('user_id', user.id)
-    .gte('reflection_date', range.start)
-    .lte('reflection_date', range.end)
-    .order('reflection_date', { ascending: true });
+    .order('reflection_date', { ascending: false })
+    .order('created_at', { ascending: false })
+    .limit(RECENT_REFLECTIONS_LIMIT);
 
   if (reflectionError) {
     return errorResponse(
@@ -93,13 +61,14 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const reflections = (reflectionRows ?? []) as Reflection[];
+  // プロンプトには古い順で渡す（推移を読み取れるように）
+  const reflections = ((reflectionRows ?? []) as Reflection[]).slice().reverse();
 
   if (reflections.length === 0) {
     return errorResponse(
       {
         code: 'NO_REFLECTIONS',
-        message: '対象期間に振り返りがありません。先に振り返りを記録してください。',
+        message: '振り返りがまだありません。先に振り返りを記録してください。',
       },
       404,
     );
@@ -109,7 +78,7 @@ export async function POST(request: NextRequest) {
     return errorResponse(
       {
         code: 'INSUFFICIENT_REFLECTIONS',
-        message: `期間サマリー分析には ${MIN_REFLECTIONS_FOR_SUMMARY} 件以上の振り返りが必要です（現在 ${reflections.length} 件）。あと ${MIN_REFLECTIONS_FOR_SUMMARY - reflections.length} 件記録すると分析できます。`,
+        message: `AI ふりかえりには ${MIN_REFLECTIONS_FOR_SUMMARY} 件以上の振り返りが必要です（現在 ${reflections.length} 件）。あと ${MIN_REFLECTIONS_FOR_SUMMARY - reflections.length} 件記録すると分析できます。`,
         required: MIN_REFLECTIONS_FOR_SUMMARY,
         current: reflections.length,
       },
@@ -117,11 +86,16 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // スロット予約 RPC（24h ローリング + 同一期間連続生成の禁止）
+  const range = {
+    start: reflections[0].reflection_date,
+    end: reflections[reflections.length - 1].reflection_date,
+  };
+
+  // スロット予約 RPC（24h ローリング + 同じ対象の連続生成の禁止）
   const { data: reservationRows, error: reserveError } = await supabase.rpc(
     'reserve_ai_summary_slot',
     {
-      p_period: period,
+      p_period: PERIOD,
       p_period_start: range.start,
       p_period_end: range.end,
       p_max_per_window: DAILY_RATE_LIMIT,
@@ -152,7 +126,7 @@ export async function POST(request: NextRequest) {
     return errorResponse(
       {
         code: 'DUPLICATE_PERIOD',
-        message: '同じ期間のサマリーを直前に生成しています。少し時間をおいてください。',
+        message: '直前に生成しています。少し時間をおいてください。',
       },
       409,
     );
@@ -200,7 +174,6 @@ export async function POST(request: NextRequest) {
   let payload, metadata;
   try {
     const result = await callOpenAISummary({
-      period,
       periodStart: range.start,
       periodEnd: range.end,
       reflections,
@@ -264,7 +237,7 @@ export async function POST(request: NextRequest) {
   return NextResponse.json(responsePayload, { status: 201 });
 }
 
-export async function GET(request: NextRequest) {
+export async function GET() {
   const supabase = await createClient();
   const {
     data: { user },
@@ -275,25 +248,11 @@ export async function GET(request: NextRequest) {
     return errorResponse({ code: 'UNAUTHORIZED', message: '認証が必要です。' }, 401);
   }
 
-  const periodParam = request.nextUrl.searchParams.get('period');
-  if (!isValidPeriod(periodParam)) {
-    return errorResponse(
-      {
-        code: 'INVALID_REQUEST',
-        message: 'period は week / month / quarter のいずれかを指定してください。',
-      },
-      400,
-    );
-  }
-  const period: SummaryPeriod = periodParam;
-  const range = resolvePeriodRange(period);
-
   const { data, error } = await supabase
     .from('ai_summaries')
     .select('*')
     .eq('user_id', user.id)
-    .eq('period', period)
-    .eq('period_start', range.start)
+    .eq('period', PERIOD)
     .eq('is_complete', true)
     .order('created_at', { ascending: false })
     .limit(1)
@@ -306,14 +265,12 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  // 対象期間の振り返り件数を取得（行は不要なので head + count のみ）。
+  // 振り返りの件数を取得（行は不要なので head + count のみ）。
   // クライアントが「あと何件で分析できるか」を事前判定するために使う。
   const { count, error: countError } = await supabase
     .from('retrospectives')
     .select('id', { count: 'exact', head: true })
-    .eq('user_id', user.id)
-    .gte('reflection_date', range.start)
-    .lte('reflection_date', range.end);
+    .eq('user_id', user.id);
 
   if (countError) {
     return errorResponse(
@@ -326,7 +283,5 @@ export async function GET(request: NextRequest) {
     summary: data ?? null,
     reflection_count: count ?? 0,
     min_required: MIN_REFLECTIONS_FOR_SUMMARY,
-    period_start: range.start,
-    period_end: range.end,
   });
 }

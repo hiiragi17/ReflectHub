@@ -9,6 +9,26 @@ import {
 } from "@/types/reflection";
 import { reflectionService } from "@/services/reflectionService";
 import { useAuthStore } from "@/stores/authStore";
+import { errorTrackingClient } from "@/lib/errorTracking/client";
+import { classifySaveError } from "@/utils/reflectionSaveError";
+import { getTodayInJst } from "@/utils/reflectionDate";
+
+/**
+ * 保存失敗を診断用に記録する。
+ * エラー文（message）には、DB の診断や、拒否された入力値が混ざり得るため送らない。
+ * 固定の文言に、code と分類だけを添える。
+ */
+const recordSaveFailure = (error: ReflectionError): void => {
+  const isOnline = typeof navigator === "undefined" ? true : navigator.onLine;
+  errorTrackingClient.capture(
+    "Failed to save reflection",
+    classifySaveError(error, isOnline),
+    {
+      metadata: { code: error.code },
+      context: { action: "save_reflection" },
+    }
+  );
+};
 
 interface SaveState {
   isLoading: boolean;
@@ -33,14 +53,12 @@ export const useReflectionMutation = () => {
       onOptimisticRollback?: (tempId: string) => void
     ): Promise<ReflectionResponse | null> => {
       if (!user?.id) {
-        setState({
-          isLoading: false,
-          isSuccess: false,
-          error: {
-            code: "USER_NOT_AUTHENTICATED",
-            message: "認証されていません。ログインしてください。",
-          },
-        });
+        const authError: ReflectionError = {
+          code: "USER_NOT_AUTHENTICATED",
+          message: "認証されていません。ログインしてください。",
+        };
+        recordSaveFailure(authError);
+        setState({ isLoading: false, isSuccess: false, error: authError });
         return null;
       }
 
@@ -59,7 +77,7 @@ export const useReflectionMutation = () => {
           framework_id: request.framework_id,
           content: request.content,
           reflection_date:
-            request.reflection_date || new Date().toISOString().split("T")[0],
+            request.reflection_date || getTodayInJst(),
           created_at: new Date().toISOString(),
         };
 
@@ -79,6 +97,7 @@ export const useReflectionMutation = () => {
           onOptimisticRollback(tempId);
         }
         const reflectionError = error as ReflectionError;
+        recordSaveFailure(reflectionError);
         setState({
           isLoading: false,
           isSuccess: false,

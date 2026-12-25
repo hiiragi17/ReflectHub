@@ -1,5 +1,5 @@
 -- AI 期間サマリー分析テーブル
--- 振り返り（retrospectives）を期間（週・月・四半期）単位で横断的に分析した結果を保存する。
+-- 直近の振り返り（retrospectives）をまとめて横断的に分析した結果を保存する。
 -- 「1 振り返り = 1 分析」では言い換えにしかならないため、複数件をまとめて分析することで
 -- 「繰り返し出てくるテーマ」「定着した習慣」「最近出てきた課題」などの気づきを得る。
 --
@@ -10,7 +10,7 @@
 CREATE TABLE IF NOT EXISTS ai_summaries (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  period TEXT NOT NULL CHECK (period IN ('week', 'month', 'quarter')),
+  period TEXT NOT NULL,
   period_start DATE NOT NULL,
   period_end DATE NOT NULL,
   reflection_count INTEGER NOT NULL DEFAULT 0,
@@ -27,6 +27,15 @@ CREATE TABLE IF NOT EXISTS ai_summaries (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- 'recent' = 直近の振り返りをまとめた分析。以前の版を実行済みでも適用できるよう、制約は張り直す。
+ALTER TABLE ai_summaries DROP CONSTRAINT IF EXISTS ai_summaries_period_check;
+ALTER TABLE ai_summaries ADD CONSTRAINT ai_summaries_period_check
+  CHECK (period IN ('week', 'month', 'quarter', 'recent'));
+
+-- Data API ロールへの権限付与。書き込みは RPC に閉じるため、クライアントは SELECT のみ。
+GRANT SELECT ON public.ai_summaries TO authenticated;
+GRANT ALL ON public.ai_summaries TO service_role;
 
 CREATE INDEX IF NOT EXISTS ai_summaries_user_created_idx
   ON ai_summaries (user_id, created_at DESC);
@@ -97,7 +106,7 @@ BEGIN
     RAISE EXCEPTION 'unauthorized' USING ERRCODE = '28000';
   END IF;
 
-  IF p_period NOT IN ('week', 'month', 'quarter') THEN
+  IF p_period <> 'recent' THEN
     RAISE EXCEPTION 'invalid period' USING ERRCODE = '22023';
   END IF;
   IF p_period_start IS NULL OR p_period_end IS NULL OR p_period_start > p_period_end THEN

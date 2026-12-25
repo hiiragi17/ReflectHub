@@ -1,4 +1,3 @@
-export type SummaryPeriod = 'week' | 'month' | 'quarter';
 export type MoodTrend = 'improving' | 'stable' | 'declining';
 
 export interface SummaryRecommendations {
@@ -15,7 +14,8 @@ export interface SummaryMetadata {
 export interface Summary {
   id: string;
   user_id: string;
-  period: SummaryPeriod;
+  /** 'recent' = 直近の振り返りをまとめた分析 */
+  period: 'recent';
   period_start: string;
   period_end: string;
   reflection_count: number;
@@ -28,10 +28,6 @@ export interface Summary {
   metadata: SummaryMetadata;
   created_at: string;
   updated_at: string;
-}
-
-export interface SummaryRequest {
-  period: SummaryPeriod;
 }
 
 export interface SummaryResponse {
