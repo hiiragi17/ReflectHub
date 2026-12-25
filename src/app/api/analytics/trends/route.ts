@@ -42,7 +42,7 @@ export async function GET(request: NextRequest) {
 
     const trends = getTrends(
       (reflections as Reflection[]) || [],
-      new Date(),
+      undefined,
       { weeks, months },
     );
 
