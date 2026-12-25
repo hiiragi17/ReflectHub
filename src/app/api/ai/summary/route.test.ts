@@ -222,6 +222,31 @@ describe('POST /api/ai/summary', () => {
     expect(fromCalls).toBeGreaterThanOrEqual(1);
   });
 
+  it('DB の schema ({ fields }) を配列にしてプロンプトへ渡す', async () => {
+    mockSupabase.auth.getUser.mockResolvedValue({ data: { user: USER }, error: null });
+    const fields = [{ id: 'keep', label: 'Keep' }];
+    mockSupabase.from.mockImplementation((table: string) => {
+      if (table === 'retrospectives') return setupReflectionsQuery(fourReflections);
+      return {
+        select: vi.fn().mockReturnThis(),
+        in: vi.fn().mockResolvedValue({
+          data: [{ id: fourReflections[0].framework_id, schema: { fields } }],
+          error: null,
+        }),
+      };
+    });
+    mockSupabase.rpc.mockResolvedValue({
+      data: [{ reservation_id: RESERVATION_ID, used: 1, duplicate: false }],
+      error: null,
+    });
+    callOpenAISummaryMock.mockRejectedValueOnce({ code: 'OPENAI_ERROR', message: 'stop' });
+
+    await POST();
+
+    const { frameworksById } = callOpenAISummaryMock.mock.calls[0][0];
+    expect(frameworksById[fourReflections[0].framework_id].schema).toEqual(fields);
+  });
+
   it('OpenAI 失敗時は予約を解放して 502', async () => {
     mockSupabase.auth.getUser.mockResolvedValue({ data: { user: USER }, error: null });
     mockSupabase.from.mockImplementation(() => setupReflectionsQuery(fourReflections));

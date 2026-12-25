@@ -10,7 +10,8 @@ export function getOpenAIClient(): OpenAI {
     throw new Error('OPENAI_API_KEY is not configured');
   }
 
-  cachedClient = new OpenAI({ apiKey });
+  // 予約のリース (5 分) より先に打ち切る。再試行を含めて約 2 分。
+  cachedClient = new OpenAI({ apiKey, timeout: 60_000, maxRetries: 1 });
   return cachedClient;
 }
 

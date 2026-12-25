@@ -166,8 +166,9 @@ export async function POST() {
       .from('frameworks')
       .select('*')
       .in('id', frameworkIds);
-    for (const row of (frameworkRows ?? []) as Framework[]) {
-      frameworksById[row.id] = row;
+    // DB の schema は { fields: [...] } の形
+    for (const row of frameworkRows ?? []) {
+      frameworksById[row.id] = { ...row, schema: row.schema?.fields || [] };
     }
   }
 
