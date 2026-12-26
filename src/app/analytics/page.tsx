@@ -8,6 +8,7 @@ import Header from '@/components/layout/Header';
 import DashboardLoading from '@/app/dashboard/loading';
 import ThisWeekStatus from '@/components/statistics/ThisWeekStatus';
 import RecordHistory from '@/components/statistics/RecordHistory';
+import { SummaryPanel } from '@/components/analysis/SummaryPanel';
 
 export default function AnalyticsPage() {
   const { user, signOut, isLoading: authLoading } = useAuth();
@@ -71,7 +72,7 @@ export default function AnalyticsPage() {
               previousAction={summary.previousAction}
             />
 
-            {/* AIふりかえり (#71 / PR #85) はここ(「今週」と「記録の推移」の間)に置く */}
+            <SummaryPanel />
 
             <RecordHistory
               total={summary.basicStats.total}

@@ -51,9 +51,9 @@ ReflectHubは、週次の振り返りを簡単に記録・管理できるWebア�
   `/api/cron/weekly-reminder` を起動し、対象ユーザーの判定はアプリ側で行う
   （セットアップ手順は [`database/README.md`](./database/README.md) を参照）
 
-## 今後追加予定の機能
-
-- AIによる分析
+### 🤖 AI ふりかえり
+- 直近の振り返り（4〜8件）を OpenAI でまとめて分析（1日2回まで）
+- セットアップ手順は [`database/README.md`](./database/README.md) を参照
 
 ## 技術スタック
 
