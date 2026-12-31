@@ -19,8 +19,8 @@ export const DAILY_RATE_LIMIT = 2;
 // 4 件未満の場合は分析を実行せず、ユーザーへ案内を返す。
 export const MIN_REFLECTIONS_FOR_SUMMARY = 4;
 
-// 分析に使うのは新しい順にこの件数まで。週 1 回の記録でも約 2 か月分になる。
-export const RECENT_REFLECTIONS_LIMIT = 8;
+// 分析に使うのは新しい順にこの件数まで。週 1 回の記録なら約半年分になる。
+export const RECENT_REFLECTIONS_LIMIT = 26;
 
 export async function callOpenAISummary(
   input: BuildSummaryPromptInput,

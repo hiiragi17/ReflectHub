@@ -69,8 +69,8 @@ describe('buildSummaryUserPrompt', () => {
     expect(prompt).toContain('時間管理');
   });
 
-  it('16 件を超える場合は切り詰める', () => {
-    const reflections = Array.from({ length: 20 }, (_, i) =>
+  it('26 件を超える場合は切り詰める', () => {
+    const reflections = Array.from({ length: 30 }, (_, i) =>
       baseReflection({ id: `r${i}`, reflection_date: `2026-01-${String(i + 1).padStart(2, '0')}` }),
     );
     const prompt = buildSummaryUserPrompt({
@@ -80,9 +80,9 @@ describe('buildSummaryUserPrompt', () => {
       frameworksById: { 'fw-1': framework },
     });
 
-    expect(prompt).toContain('振り返り 16');
-    expect(prompt).not.toContain('振り返り 17');
-    expect(prompt).toContain('16 件の振り返り');
+    expect(prompt).toContain('振り返り 26');
+    expect(prompt).not.toContain('振り返り 27');
+    expect(prompt).toContain('26 件の振り返り');
   });
 
   it('長文フィールドは切り詰める', () => {

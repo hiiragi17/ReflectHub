@@ -52,7 +52,7 @@ ReflectHubは、週次の振り返りを簡単に記録・管理できるWebア�
   （セットアップ手順は [`database/README.md`](./database/README.md) を参照）
 
 ### 🤖 AI ふりかえり
-- 直近の振り返り（4〜8件）を OpenAI でまとめて分析（1日2回まで）
+- 直近の振り返り（4〜26件）を OpenAI でまとめて分析（1日2回まで）
 - セットアップ手順は [`database/README.md`](./database/README.md) を参照
 
 ## 技術スタック

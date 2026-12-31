@@ -38,7 +38,7 @@ export const SUMMARY_SYSTEM_PROMPT = `あなたはユーザーの振り返り（
 }`;
 
 const MAX_FIELD_CHARS = 400;
-const MAX_REFLECTIONS = 16;
+const MAX_REFLECTIONS = 26;
 
 function sanitizeText(value: string): string {
   const trimmed = value.trim();
