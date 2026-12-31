@@ -297,3 +297,20 @@ WHERE id IN ('daki', 'star', 'wlt', '4l', 'diary');
 - 既存ユーザーのデータには影響しません
 - Step 1 (`add-frameworks-phase2.sql`) のみ、フロントエンドUI更新前に実行しても問題ありません
 - Step 2 (`activate-frameworks.sql`) はUI実装完了後に実行してください（先行実行すると未実装のフレームワークがユーザーに表示されます）
+
+---
+
+## AI ふりかえり（期間サマリー分析）
+
+`ai-summaries.sql` を Supabase SQL Editor で実行する（何度実行してもよい）。
+
+- `ai_summaries` テーブル、RLS、GRANT、書き込み用の RPC 4 つを作る
+- クライアントは本人の行の参照のみ。書き込みは RPC 経由
+
+Vercel の Production / Preview に以下の環境変数を設定する:
+
+- `OPENAI_API_KEY`
+- `OPENAI_MODEL` (任意。デフォルト `gpt-4o-mini`)
+
+SQL の実行と環境変数の設定は、この機能をデプロイする**前**に行う。
+未実行のままだと、分析ページの AI ふりかえり欄がエラーになる。
